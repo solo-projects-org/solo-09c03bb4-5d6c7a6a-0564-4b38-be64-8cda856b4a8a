@@ -38,7 +38,9 @@ CREATE TABLE IF NOT EXISTS reviews (
   id            INTEGER PRIMARY KEY AUTOINCREMENT,
   created_at    TEXT NOT NULL,
   radius        REAL NOT NULL,
-  mag_threshold REAL NOT NULL
+  mag_threshold REAL NOT NULL,
+  radius_text   TEXT,                          -- 表单提交的十进制原值（如 "0.3"），临界比较以此为准
+  mag_threshold_text TEXT
 );
 
 CREATE TABLE IF NOT EXISTS groups (
@@ -46,8 +48,11 @@ CREATE TABLE IF NOT EXISTS groups (
   group_no          INTEGER NOT NULL UNIQUE,     -- 全局递增编号，撤回重算时其余组保留原编号
   review_id         INTEGER REFERENCES reviews(id),
   origin            TEXT NOT NULL,               -- review | withdrawal
-  radius            REAL NOT NULL,               -- 形成本组所用参数（撤回重算按原参数）
+  radius            REAL NOT NULL,               -- 形成本组所用参数的浮点镜像（展示/旧口径兼容）
   mag_threshold     REAL NOT NULL,
+  radius_text       TEXT,                        -- 形成本组所用半径的十进制原值；非空=修复后口径，撤回按此精确重算
+  mag_threshold_text TEXT,                       -- 星等差阈值的十进制原值
+  mag_range_text    TEXT,                        -- 本组星等极差的精确十进制值
   n_obs             INTEGER NOT NULL,
   n_batches         INTEGER NOT NULL,
   has_conflict      INTEGER NOT NULL,
@@ -112,10 +117,26 @@ def connect():
     return conn
 
 
+def migrate(conn):
+    """对旧库（基线版本建表，无十进制原值列）做幂等加列。
+    旧分组的 *_text 为 NULL，撤回时沿用旧的浮点口径，直到下次全量核查被新组取代。"""
+    adds = {
+        "reviews": [("radius_text", "TEXT"), ("mag_threshold_text", "TEXT")],
+        "groups": [("radius_text", "TEXT"), ("mag_threshold_text", "TEXT"),
+                   ("mag_range_text", "TEXT")],
+    }
+    for table, columns in adds.items():
+        existing = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+        for name, decl in columns:
+            if name not in existing:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {decl}")
+
+
 def init_db():
     conn = connect()
     try:
         conn.executescript(SCHEMA)
+        migrate(conn)
         for key in ("group", "publish"):
             conn.execute("INSERT OR IGNORE INTO meta(key, value) VALUES (?, 0)", (key,))
     finally:

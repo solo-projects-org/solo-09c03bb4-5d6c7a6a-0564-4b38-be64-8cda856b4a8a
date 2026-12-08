@@ -18,7 +18,7 @@
       <label>星等差阈值 <input type="number" step="any" min="0" name="mag_threshold" value="{{ defaults.mag_threshold }}" required></label>
       <button type="submit">运行核查</button>
     </form>
-    <p class="hint">距离 ≤ 半径的跨批观测直接相连，间接相连归为一组；≥3 批、无冲突、质检全合格且星等极差达标的组入选。</p>
+    <p class="hint">距离 ≤ 半径的跨批观测直接相连，间接相连归为一组；≥3 批、无冲突、质检全合格且星等极差达标的组入选。<strong>按 CSV 与表单中的十进制原值判定，距离/极差恰好等于阈值也算通过</strong>（如半径与阈值都填 0.3，100.1 与 100.4、星等 15.4 与 15.7 均算临界达标）。</p>
   </section>
 </div>
 
@@ -59,9 +59,9 @@
       <td>G{{ '%04d' % g.group_no }}</td>
       <td>{{ g.n_batches }}</td>
       <td>{{ g.n_obs }}</td>
-      <td>{{ '%.4f' | format(g.mag_range) }}</td>
-      <td>{{ g.radius }}</td>
-      <td>{{ g.mag_threshold }}</td>
+      <td>{{ '%.4f' | format(g.mag_range) }}{% if g.mag_range_text and g.mag_range_text != ('%.4f'|format(g.mag_range)) %}<br><span class="hint">原值 {{ g.mag_range_text }}</span>{% endif %}</td>
+      <td>{{ g.radius_text or g.radius }}</td>
+      <td>{{ g.mag_threshold_text or g.mag_threshold }}</td>
       <td><a href="/groups/{{ g.id }}">原始观测</a></td>
     </tr>
     {% endfor %}
@@ -119,7 +119,7 @@
     <table>
       <tr><th>#</th><th>时间(UTC)</th><th>半径</th><th>阈值</th></tr>
       {% for r in reviews %}
-      <tr><td>{{ r.id }}</td><td>{{ r.created_at }}</td><td>{{ r.radius }}</td><td>{{ r.mag_threshold }}</td></tr>
+      <tr><td>{{ r.id }}</td><td>{{ r.created_at }}</td><td>{{ r.radius_text or r.radius }}</td><td>{{ r.mag_threshold_text or r.mag_threshold }}</td></tr>
       {% endfor %}
     </table>
     {% endif %}

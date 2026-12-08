@@ -67,8 +67,11 @@ def index(request: Request, msg: str = "", err: str = ""):
 
     last = reviews[0] if reviews else None
     defaults = {
-        "radius": last["radius"] if last else 3.0,
-        "mag_threshold": last["mag_threshold"] if last else 0.5,
+        "radius": (last["radius_text"] if last is not None and last["radius_text"]
+                   else (last["radius"] if last else 3.0)),
+        "mag_threshold": (last["mag_threshold_text"]
+                          if last is not None and last["mag_threshold_text"]
+                          else (last["mag_threshold"] if last else 0.5)),
     }
     return templates.TemplateResponse(request, "index.html", {
         "msg": msg, "err": err,
@@ -95,14 +98,24 @@ async def upload_batch(name: str = Form(""), file: UploadFile = File(...)):
 
 
 @app.post("/review")
-def run_review(radius: float = Form(...), mag_threshold: float = Form(...)):
-    if radius <= 0:
-        return _back(err="匹配半径必须大于 0")
-    if mag_threshold < 0:
-        return _back(err="星等差阈值不能为负")
-    with db.tx() as conn:
-        review_id, n_groups, n_selected = core.run_review(conn, radius, mag_threshold)
-    return _back(msg=f"核查 #{review_id} 完成：{n_groups} 个分组，{n_selected} 个入选现行名单")
+def run_review(radius: str = Form(...), mag_threshold: str = Form(...)):
+    # 保留表单十进制原值字符串：临界比较在 core 内用 Decimal 闭区间完成
+    try:
+        radius_d = core.parse_param(radius, "匹配半径", positive=True)
+        threshold_d = core.parse_param(mag_threshold, "星等差阈值", nonnegative=True)
+    except ValueError as exc:
+        return _back(err=str(exc))
+    try:
+        with db.tx() as conn:
+            review_id, n_groups, n_selected = core.run_review(
+                conn, radius_d, threshold_d,
+                radius_text=radius.strip(), mag_threshold_text=mag_threshold.strip())
+    except core.BatchSourceError as exc:
+        # CSV 原文缺失/对不上：事务已回滚，现行名单保持原样
+        return _back(err=f"核查未执行，现行名单保留：{exc}")
+    return _back(msg=f"核查 #{review_id} 完成（半径 {radius.strip()}、"
+                     f"星等差阈值 {mag_threshold.strip()}，按十进制原值、"
+                     f"临界相等也算通过）：{n_groups} 个分组，{n_selected} 个入选现行名单")
 
 
 @app.post("/batches/{batch_id}/withdraw")

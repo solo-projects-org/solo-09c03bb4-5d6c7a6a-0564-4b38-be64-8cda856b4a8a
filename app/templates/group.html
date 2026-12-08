@@ -9,9 +9,9 @@
   </h2>
   <table class="kv">
     <tr><th>来源</th><td>{{ '核查 #' ~ g.review_id if g.origin == 'review' else '撤回重算（原核查 #' ~ (g.review_id or '—') ~ '）' }}</td></tr>
-    <tr><th>形成参数</th><td>匹配半径 {{ g.radius }}，星等差阈值 {{ g.mag_threshold }}</td></tr>
+    <tr><th>形成参数</th><td>匹配半径 {{ g.radius_text or g.radius }}，星等差阈值 {{ g.mag_threshold_text or g.mag_threshold }}（按十进制原值闭区间判定，临界相等通过）</td></tr>
     <tr><th>批次数 / 观测数</th><td>{{ g.n_batches }} / {{ g.n_obs }}</td></tr>
-    <tr><th>星等极差</th><td><strong>{{ '%.4f' | format(g.mag_range) }}</strong></td></tr>
+    <tr><th>星等极差</th><td><strong>{{ '%.4f' | format(g.mag_range) }}</strong>{% if g.mag_range_text %}（十进制原值 {{ g.mag_range_text }}）{% endif %}</td></tr>
     <tr><th>质检</th><td>{{ '全部合格' if g.all_qc else '存在不合格行' }}</td></tr>
     {% if reasons %}<tr><th>未入选原因</th><td>{{ '、'.join(reasons) }}</td></tr>{% endif %}
     {% if not g.active %}<tr><th>失效信息</th><td>{{ g.superseded_at }} · {{ g.superseded_reason }}</td></tr>{% endif %}
